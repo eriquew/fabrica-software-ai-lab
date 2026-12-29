@@ -50,6 +50,11 @@ Reglas del flujo:
 - Un issue tiene una sola ejecución de agente activa a la vez.
 
 ## 3. Enrutamiento por riesgo
+El riesgo se decide **por historia, en G1**: un agente lo propone y el responsable lo confirma. Ante la duda, sube un nivel. Un agente puede proponer subirlo después, nunca bajarlo.
+
+- **BAJO, camino corto (ADR 0004):** `/backlog` → `/story` → `/pair` en Claude Code. Un sí en `/story` reemplaza a G2 y G3. G4 (CI), la revisión y G5 no cambian.
+- **MEDIO y ALTO, camino completo:** las 8 etapas y 6 gates de la sección 2.
+
 | Riesgo | Ejemplos | Revisión obligatoria | ASVS |
 |---|---|---|---|
 | BAJO | Texto, documentación, estilos sin lógica; endpoints técnicos sin datos, sin autenticación y sin lógica de negocio (por ejemplo `/health`) | Revisor de código | L1 |
@@ -71,6 +76,7 @@ La guardia de rutas de la CI rechaza ramas de agente que toquen rutas fuera de s
 | `.github/`, `infra/`, `scripts/` | Pipelines, IaC (OpenTofu) y scripts de la fábrica | Ingeniero de plataforma |
 | `docs/postmortems/`, `docs/runbooks/` | Post-mortems y runbooks | SRE de soporte |
 | `docs/context/`, `AGENTS.md`, `README.md`, `CHANGELOG.md` | Paquete de contexto y documentación general | Guardián de contexto |
+| `.claude/skills/` | Skills del camino corto (`/backlog`, `/story`, `/pair`) | Solo el responsable |
 | `.agents/` | Fuente única de los roles de agente y `models.yaml` | Solo el responsable |
 | `.claude/agents/`, `.opencode/agents/` | Roles generados por `scripts/gen_agents.py`; no se versionan | Nadie: se generan |
 

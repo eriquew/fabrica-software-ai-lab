@@ -12,7 +12,50 @@ Cómo se ve el trabajo día a día con GitHub Issues, etiquetas y Projects. Pens
 | **Project** | Tablero Kanban con una columna por etapa | Pestaña *Projects* de tu perfil |
 | **Sub-issue** | Tarea hija de una idea; la crea el Arquitecto | Dentro del issue padre |
 
+### Cómo se conectan
+
+```mermaid
+flowchart TB
+  TU(["Tú<br/>decides y apruebas"])
+  TAB["Tablero kanban<br/>por construir"]
+  subgraph GH["Repositorio en GitHub"]
+    ISS["Issues<br/>ideas e historias"]
+    PR["Pull request (PR)<br/>cambio propuesto"]
+    MAIN["Rama main<br/>versión oficial"]
+    ORQ["Actions: orquestador<br/>hace trabajar a los agentes"]
+    CI["Actions: CI<br/>pruebas y seguridad (G4)"]
+  end
+  OR["OpenRouter<br/>modelos de IA"]
+
+  TU -->|"1. idea y aprobación"| ISS
+  ISS -->|"2. tu orden"| ORQ
+  ORQ <-->|"3. usa un modelo"| OR
+  ORQ -->|"4. abre un PR"| PR
+  PR <-->|"5. revisa: verde o rojo"| CI
+  TU -->|"6. apruebas"| PR
+  PR -->|"7. se integra"| MAIN
+  GH -.->|"solo lee"| TAB
+```
+
+Los pasos 2 a 7 se repiten en cada etapa. El tablero solo muestra: la información vive en los issues y los PR.
+
 ## 2. El recorrido de una idea
+
+Hay dos caminos y los separa el riesgo, que tú confirmas en G1.
+
+### Camino corto: riesgo BAJO
+
+En Claude Code, dentro de la carpeta del repo:
+
+| Comando | Qué hace | Qué decides tú |
+|---|---|---|
+| `/backlog <idea>` | Divide la idea en historias y propone su riesgo | Qué historias crear y su riesgo (G1) |
+| `/story N` | Escribe hasta 3 criterios y un plan corto | Si eso es lo que quieres (G2 y G3 juntos) |
+| `/pair N` | Construye en pasos pequeños, con una prueba primero | Cada paso, y si se guarda y se abre el PR |
+
+Después, la CI revisa el PR (G4), pides `/revisar` y lo integras (G5). Todavía no hay un control automático que detecte un riesgo mal puesto: míralo con cuidado en G1.
+
+### Camino completo: riesgo MEDIO y ALTO
 
 ```mermaid
 flowchart LR
@@ -31,7 +74,7 @@ Tú solo haces tres cosas: **crear issues**, **poner etiquetas `gate:*`** y **in
 
 | Grupo | Para qué | Quién las pone |
 |---|---|---|
-| `tipo:*` | Idea, bug, tarea o incidente | La plantilla |
+| `tipo:*` | Idea, historia, bug, tarea o incidente | La plantilla o `/backlog` |
 | `stage:*` | En qué etapa está (una sola a la vez) | El orquestador (por ahora tú) |
 | `gate:*` | Tu aprobación; dispara la siguiente etapa | **Solo el responsable** |
 | `area:*` | Backend, frontend, plataforma o docs; elige el perfil del Desarrollador | Arquitecto |

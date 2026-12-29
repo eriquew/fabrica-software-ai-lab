@@ -5,8 +5,8 @@ Principios innegociables. Toda especificación, diseño, tarea y Pull Request de
 ## Principios universales de la Fábrica
 
 ### Gobierno
-1. **Spec primero y humano en el medio:** ningún agente escribe código sin dominio y spec aprobados en **G2** y diseño aprobado en **G3**. Nada llega a `main` sin **G5** ni a producción sin **G6**, ambos aprobados por el responsable.
-2. **Trazabilidad:** cada `RF-XX` de la spec tiene al menos un escenario Gherkin y una prueba automatizada. Cada decisión técnica relevante tiene un ADR.
+1. **Spec primero y humano en el medio:** ningún agente escribe código sin dominio y spec aprobados en **G2** y diseño aprobado en **G3**. Nada llega a `main` sin **G5** ni a producción sin **G6**, ambos aprobados por el responsable. En riesgo BAJO, la aprobación de `/story` reemplaza a G2 y G3 (ADR 0004).
+2. **Trazabilidad:** cada `RF-XX` de la spec tiene al menos un escenario Gherkin y una prueba automatizada. En el camino corto (ADR 0004), los criterios del issue reemplazan a la spec y al Gherkin. Cada decisión técnica relevante tiene un ADR.
 
 ### Dominio y arquitectura
 3. **DDD:** el código usa el lenguaje ubicuo del glosario en `docs/domain/`. Cada bounded context es un módulo aislado.

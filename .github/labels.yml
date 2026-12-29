@@ -4,6 +4,7 @@
 
 # Tipo de trabajo
 - {name: "tipo:idea", color: "0E8A16", description: "Idea o necesidad nueva (etapa 0)"}
+- {name: "tipo:historia", color: "0E8A16", description: "Historia pequeña con valor propio, creada con /backlog"}
 - {name: "tipo:bug", color: "D73A4A", description: "Algo no funciona como debería"}
 - {name: "tipo:tarea", color: "1D76DB", description: "Tarea de construcción, sub-issue de una idea"}
 - {name: "tipo:incidente", color: "B60205", description: "Incidente en producción (SEV1 o SEV2)"}
