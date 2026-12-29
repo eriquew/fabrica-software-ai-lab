@@ -1,7 +1,7 @@
 # Runbook: issue sev:1 de la Auditoría de main
 
 **Disparador:** el workflow `Auditoría de main` abrió un issue `[Auditoría] Cambio en main sin PR`.
-**Por qué importa:** en GitHub Free no hay protección de ramas; esta alerta es la única señal de que algo entró a `main` sin pasar por G1 a G5.
+**Por qué importa:** si la protección de `main` está activa, este cambio debió ser imposible: alguien la quitó o cambió. Sin protección (repo privado en GitHub Free), esta alerta es la única señal de que algo entró sin pasar por G1 a G5.
 
 ## Pasos
 

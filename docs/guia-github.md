@@ -78,7 +78,8 @@ Luego, en el navegador (`gh project view 1 --owner "@me" --web`):
 ## 6. Límites honestos
 
 - Projects no mueve tarjetas por etiqueta: etiqueta y columna se actualizan a mano.
-- En repos privados con GitHub Free no hay reglas de protección de rama. Los controles que la reemplazan son: solo tú integras, la guardia de rutas y la auditoría de `main` (sección 7). Detectan y avisan; no impiden un push directo.
+- `main` se protege con `.github/ruleset-main.json`, pero GitHub Free solo lo permite en repos públicos. En uno privado quedan la guardia de rutas y la auditoría de `main` (sección 7), que avisan pero no impiden un push directo.
+- El responsable puede editar o quitar esa protección: evita errores, no a quien controle su cuenta.
 - Un PR de `agent/ingeniero-plataforma/*` puede editar `.github/workflows/`, incluido el workflow que corre la guardia. Revisa esos cambios línea por línea antes de integrar.
 
 ## 7. Qué revisa la CI (G4)
@@ -95,6 +96,14 @@ Cada PR hacia `main` corre estos controles, agrupados en dos jobs; G4 está en v
 | Trivy | Vulnerabilidades HIGH y CRITICAL en dependencias y errores de configuración en IaC | Actualiza la dependencia o documenta la excepción |
 
 **Minutos de Actions.** En repos privados, GitHub Free incluye 12 USD al mes, unos 2.000 minutos entre todos tus repos, y cobra cada job como un minuto completo o más. Por eso la CI tiene solo dos jobs, `Seguridad` y `Calidad`, con un paso por herramienta. Mira tu consumo en [Billing](https://github.com/settings/billing). Si se agota, GitHub no inicia ningún job y los PR quedan en rojo hasta el próximo ciclo o hasta que agregues un presupuesto.
+
+**Protección de `main`.** Exige un PR con los dos jobs en verde, solo permite *squash* e impide borrar la rama o reescribir su historial. No pide aprobaciones, porque nadie puede aprobar su propio PR y hay una sola persona. Para activarla una vez, desde la raíz del repo y cambiando `dueño/repo`:
+
+```powershell
+gh api -X POST repos/dueño/repo/rulesets --input .github/ruleset-main.json
+```
+
+Si renombras un job de la CI, cambia también su nombre en ese archivo y en la regla activa; si no, ningún PR se podrá integrar.
 
 La guardia usa el script y los roles de `main`, no los del PR, para que una rama no pueda ampliar sus propios permisos.
 
