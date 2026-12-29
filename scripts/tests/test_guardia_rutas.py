@@ -1,7 +1,10 @@
 """Pruebas de la guardia de rutas (scripts/guardia_rutas.py)."""
 
+import json
 import sys
 from pathlib import Path
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from guardia_rutas import permitido, revisar
@@ -57,3 +60,12 @@ def test_ruta_de_archivo_exacta_no_abre_prefijos():
 
 def test_carpeta_no_abre_carpetas_hermanas():
     assert not permitido("docs/domain-evil/x.md", ["docs/domain/"])
+
+
+def test_la_proteccion_de_main_exige_los_jobs_de_la_ci():
+    github = Path(__file__).parents[2] / ".github"
+    ci = yaml.safe_load((github / "workflows/ci-devsecops.yml").read_text("utf-8"))
+    ruleset = json.loads((github / "ruleset-main.json").read_text("utf-8"))
+    reglas = {r["type"]: r.get("parameters", {}) for r in ruleset["rules"]}
+    exigidos = reglas["required_status_checks"]["required_status_checks"]
+    assert {c["context"] for c in exigidos} == {j["name"] for j in ci["jobs"].values()}
