@@ -1,0 +1,61 @@
+# Auditoría de main: control compensatorio de GitHub Free (sin protección de ramas
+# en repos privados). Todo cambio en main debe venir de un PR integrado por el responsable.
+# Si entra un commit directo o un force push, abre un issue sev:1 para revertirlo.
+name: Auditoría de main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auditoria-main-${{ github.sha }}
+
+jobs:
+  audit:
+    name: Commit de main viene de un PR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read # para asociar el commit con su PR
+    steps:
+      - name: Verificar origen del commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          FORZADO: ${{ github.event.forced }}
+          COMPARE: ${{ github.event.compare }}
+        run: |
+          set -euo pipefail
+          motivo=""
+          if [ "$FORZADO" = "true" ]; then
+            motivo="Force push sobre main."
+          else
+            # GitHub puede tardar unos segundos en asociar el commit con su PR.
+            for _ in 1 2 3 4; do
+              n=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+                --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\")] | length")
+              [ "$n" -gt 0 ] && break
+              sleep 15
+            done
+            if [ "$n" -gt 0 ]; then
+              echo "OK: $SHA viene de un PR integrado."
+              exit 0
+            fi
+            motivo="Commit en main que no corresponde a ningún PR integrado."
+          fi
+          cuerpo=$(printf "%s\n\n- Commit: \`%s\`\n- Autor del push: \`%s\`\n- Cambios: %s\n\n%s\n" \
+            "$motivo" "$SHA" "$ACTOR" "$COMPARE" \
+            "Acción: revisar el cambio y revertirlo con un PR si no fue intencional. Ver docs/runbooks/.")
+          gh api "repos/$REPO/issues" \
+            -f title="[Auditoría] Cambio en main sin PR: ${SHA:0:7}" \
+            -f body="$cuerpo" \
+            -f "labels[]=tipo:bug" -f "labels[]=sev:1" -f "labels[]=stage:operacion" \
+            --jq .html_url
+          echo "::error::$motivo Se abrió un issue sev:1."
+          exit 1

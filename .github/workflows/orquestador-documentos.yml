@@ -1,0 +1,239 @@
+# Orquestador, etapas 1 a 3. Dominio y spec van en agent/modelador-dominio/<issue>, porque
+# G2 los aprueba en un solo PR. El diseño va en agent/arquitecto/<issue>, para G3.
+#
+#   gate:g1-ok en el issue ................ el Modelador de dominio abre el PR
+#   /especificar [decisiones] en el PR .... el Especificador agrega spec y escenarios
+#   gate:g2-ok en el issue ................ el Arquitecto abre el PR de diseño
+#   /corregir [dominio|spec|arquitectura] <cambios> ... ese rol corrige (máximo 3 veces)
+#
+# Dos jobs separados: el que corre el modelo no tiene credenciales de escritura, y el
+# que publica no corre el modelo y vuelve a validar los archivos.
+#
+# Pausar todo:  gh variable set ORQ_PAUSA --body true
+# Repetir la etapa 1:  gh workflow run orquestador-documentos.yml -f issue=14
+# Repetir la etapa 3:  gh workflow run orquestador-documentos.yml -f issue=14 -f rol=arquitecto
+name: Orquestador - Dominio, spec y arquitectura
+
+on:
+  issues:
+    types: [labeled]
+  # Riesgo conocido de este disparador: correr código de un PR ajeno con secretos. Aquí
+  # solo lo activa el dueño del repo, los scripts son los de main y de la rama solo se
+  # leen documentos, que se validan antes de publicarse.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Número del issue (debe tener gate:g1-ok; para el Arquitecto, también gate:g2-ok)
+        required: true
+        type: string
+      rol:
+        description: Rol que abre el PR
+        required: false
+        type: choice
+        options: [modelador-dominio, arquitecto]
+        default: modelador-dominio
+      decisiones:
+        description: Decisiones tuyas que el rol debe respetar
+        required: false
+        type: string
+      modelo:
+        description: Modelo gratuito a probar (openrouter/autor/modelo:free). Vacío usa el del rol.
+        required: false
+        type: string
+      datos_ok:
+        description: Confirmo que la idea no contiene datos privados
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  # Lo que no activa nada (otras etiquetas y comentarios) va a su propio grupo, para no
+  # cancelar una corrida en espera.
+  group: documentos-${{ github.event.issue.number || inputs.issue }}-${{ (startsWith(github.event.comment.body, '/corregir ') || startsWith(github.event.comment.body, '/especificar')) && 'comando' || github.event.comment.id || github.event.label.name || (inputs.rol == 'arquitecto' && 'gate:g2-ok') || 'gate:g1-ok' }}
+
+jobs:
+  escribir:
+    name: Correr el rol (sin credenciales de escritura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # Solo si el responsable pone el gate o comenta un comando, o corridas manuales desde main.
+    if: >-
+      vars.ORQ_PAUSA != 'true' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'issues' &&
+          (github.event.label.name == 'gate:g1-ok' || github.event.label.name == 'gate:g2-ok') &&
+          github.event.sender.login == github.repository_owner) ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+          github.event.issue.state == 'open' &&
+          !startsWith(github.event.comment.body, '/corregir codigo') &&
+          (startsWith(github.event.comment.body, '/corregir ') ||
+            startsWith(github.event.comment.body, '/especificar')) &&
+          github.event.sender.login == github.repository_owner)
+      )
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      rol: ${{ steps.previo.outputs.rol }}
+      issue: ${{ steps.previo.outputs.issue }}
+      base: ${{ steps.previo.outputs.base }}
+      archivos: ${{ steps.rol.outputs.archivos }}
+      resumen: ${{ steps.rol.outputs.resumen }}
+      motivo: ${{ steps.previo.outputs.motivo || steps.rol.outputs.motivo }}
+      pregunta: ${{ steps.datos.outputs.pregunta }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # para leer la rama del PR
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      - name: Instalar OpenCode (versión y hash fijados)
+        run: npm ci --ignore-scripts --prefix .github/orquestador
+      - name: Instalar PlantUML (versión y hash fijados)
+        env:
+          VERSION: 1.2026.10
+          SHA256: 71972b58fe9208a78bbed614c806042b8404ca5f24022581d986bd9a1cc9463e
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/plantuml.jar" \
+            "https://repo1.maven.org/maven2/net/sourceforge/plantuml/plantuml/$VERSION/plantuml-$VERSION.jar"
+          echo "$SHA256  $RUNNER_TEMP/plantuml.jar" | sha256sum --check
+      - name: Decidir el rol y revisar el gate
+        id: previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMERO: ${{ github.event.issue.number || inputs.issue }}
+          COMENTARIO: ${{ github.event.comment.body }}
+          ETIQUETA: ${{ github.event.label.name }}
+          ROL_MANUAL: ${{ inputs.rol }}
+          DECISIONES: ${{ inputs.decisiones }}
+          SHA_MAIN: ${{ github.sha }}
+        run: ./scripts/orquestador_contexto.sh
+      - name: Revisar si los datos se pueden enviar
+        id: datos
+        env:
+          ROL: ${{ steps.previo.outputs.rol }}
+          # Si ya hay PR o spec, el responsable resolvió antes la duda sobre los datos.
+          DATOS_OK: ${{ inputs.datos_ok || github.event_name == 'issue_comment' || steps.previo.outputs.rol == 'arquitecto' }}
+        run: |
+          pregunta=$(uv run scripts/orquestador_documentos.py datos .orquestador "$DATOS_OK")
+          fin="FIN_$(openssl rand -hex 16)"
+          { echo "pregunta<<$fin"; echo "$pregunta"; echo "$fin"; } >> "$GITHUB_OUTPUT"
+      - name: Preparar el pedido y el rol
+        if: steps.datos.outputs.pregunta == ''
+        env:
+          ROL: ${{ steps.previo.outputs.rol }}
+          MODELO: ${{ inputs.modelo }}
+        run: uv run scripts/orquestador_documentos.py preparar .orquestador "$MODELO"
+      - name: Correr el rol y validar lo que escribe
+        id: rol
+        if: steps.datos.outputs.pregunta == ''
+        env:
+          ROL: ${{ steps.previo.outputs.rol }}
+          CLAVE_OPENROUTER: ${{ secrets.OPENROUTER_KEY_ANALISTA }}
+        run: |
+          export PLANTUML_JAR="$RUNNER_TEMP/plantuml.jar"
+          ./scripts/orquestador_correr.sh
+          fin="FIN_$(openssl rand -hex 16)"
+          {
+            echo "archivos<<$fin"; cat .orquestador/archivos.json; echo; echo "$fin"
+            echo "resumen<<$fin"; cat .orquestador/resumen.md; echo "$fin"
+          } >> "$GITHUB_OUTPUT"
+
+  publicar:
+    name: Publicar en el PR y avisar
+    needs: escribir
+    if: always() && needs.escribir.result != 'skipped' && needs.escribir.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write # para comentar en el PR
+    env:
+      REPO: ${{ github.repository }}
+      DESTINO: ${{ github.event.issue.number || inputs.issue }} # donde se avisa: issue o PR
+      ROL: ${{ needs.escribir.outputs.rol }}
+      ISSUE: ${{ needs.escribir.outputs.issue }}
+      HAY_PR: ${{ github.event_name == 'issue_comment' }}
+      HAY_ARCHIVOS: ${{ needs.escribir.result == 'success' && needs.escribir.outputs.pregunta == '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      # El token de la App hace que el PR dispare la CI. Dura una hora y se revoca al terminar.
+      - name: Token de la GitHub App
+        id: app
+        if: env.HAY_ARCHIVOS == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ORQ_CLIENT_ID }}
+          private-key: ${{ secrets.ORQ_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Validar otra vez y publicar
+        id: pr
+        if: env.HAY_ARCHIVOS == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ARCHIVOS: ${{ needs.escribir.outputs.archivos }}
+          RESUMEN: ${{ needs.escribir.outputs.resumen }}
+          BASE: ${{ needs.escribir.outputs.base }}
+        run: |
+          mkdir .orquestador
+          printf '%s' "$ARCHIVOS" > .orquestador/archivos.json
+          printf '%s\n' "$RESUMEN" > .orquestador/resumen.md
+          if [ "$HAY_PR" = true ]; then
+            uv run scripts/orquestador_documentos.py actualizar .orquestador "$ISSUE" "$BASE" "$DESTINO"
+          else
+            uv run scripts/orquestador_documentos.py publicar .orquestador "$ISSUE" "$BASE"
+            echo "url=$(cat .orquestador/pr.txt)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Avisar en el issue o en el PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.url }}
+          PUBLICADO: ${{ steps.pr.outcome }}
+          RESUMEN: ${{ needs.escribir.outputs.resumen }}
+          PREGUNTA: ${{ needs.escribir.outputs.pregunta }}
+          MOTIVO: ${{ needs.escribir.outputs.motivo }}
+          CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$DESTINO" =~ ^[0-9]+$ ]] || exit 1
+          if [ -n "$PR" ] && [ "$ROL" = arquitecto ]; then
+            texto="**Diseño listo:** el Arquitecto abrió $PR. Revísalo y, si hace falta, comenta ahí \`/corregir <cambios>\`."
+          elif [ -n "$PR" ]; then
+            texto="**Etapa 1 lista:** el Modelador de dominio abrió $PR. Revísalo y comenta ahí \`/especificar\` para pedir la spec."
+          elif [ "$PUBLICADO" = success ]; then
+            texto="**Listo**, en un commit nuevo de esta rama."$'\n\n'"$RESUMEN"
+          elif [ -n "$PREGUNTA" ]; then
+            texto="$PREGUNTA"
+          else
+            texto="El rol ${ROL:-pedido} no terminó. Motivo: ${MOTIVO:-ver la corrida}"
+          fi
+          printf '%s\n\n[Ver la corrida](%s)\n' "$texto" "$CORRIDA" > cuerpo.md
+          gh api "repos/$REPO/issues/$DESTINO/comments" -F body=@cuerpo.md --jq .html_url
+          # La etiqueta stage:* sigue al último rol que publicó.
+          if [ "$PUBLICADO" = success ]; then
+            nueva=stage:dominio
+            [ "$ROL" != especificador ] || nueva=stage:spec
+            [ "$ROL" != arquitecto ] || nueva=stage:arquitectura
+            gh api "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$nueva" --jq length
+            for vieja in stage:intake stage:dominio stage:spec stage:arquitectura; do
+              [ "$vieja" = "$nueva" ] ||
+                gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$vieja" > /dev/null 2>&1 || true
+            done
+          fi

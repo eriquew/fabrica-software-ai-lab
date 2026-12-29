@@ -1,0 +1,155 @@
+# Orquestador, etapa 0: una idea nueva activa al Analista de negocio, que solo lee el
+# repo, y su intake se publica como comentario. No pone etiquetas ni aprueba nada.
+#
+# Dos jobs separados: el que corre el modelo no puede escribir en GitHub, y el que
+# escribe en GitHub no corre el modelo.
+#
+# Pausar todo:  gh variable set ORQ_PAUSA --body true
+# Repetir:      gh workflow run orquestador-intake.yml -f issue=14
+name: Orquestador - Intake
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Número del issue
+        required: true
+        type: string
+      modelo:
+        description: Modelo gratuito a probar (openrouter/autor/modelo:free). Vacío usa el del rol.
+        required: false
+        type: string
+      datos_ok:
+        description: Confirmo que la idea no contiene datos privados
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: intake-${{ github.event.issue.number || inputs.issue }}
+
+jobs:
+  analizar:
+    name: Analista de negocio (solo lectura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Solo ideas creadas por el dueño del repo, o corridas manuales desde main.
+    if: >-
+      vars.ORQ_PAUSA != 'true' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'issues' &&
+          github.event.issue.author_association == 'OWNER' &&
+          contains(github.event.issue.labels.*.name, 'tipo:idea') &&
+          contains(github.event.issue.labels.*.name, 'stage:intake'))
+      )
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      comentario: ${{ steps.resultado.outputs.comentario }}
+      motivo: ${{ steps.analista.outputs.motivo }}
+      pregunta: ${{ steps.datos.outputs.pregunta }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      - name: Instalar OpenCode (versión y hash fijados)
+        run: npm ci --ignore-scripts --prefix .github/orquestador
+      - name: Descargar el issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          set -o pipefail
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Número de issue inválido."; exit 1; }
+          mkdir .orquestador
+          gh api "repos/$REPO/issues/$ISSUE" > .orquestador/issue.json
+          # Solo lo del dueño: en un repo público cualquiera puede comentar.
+          gh api --paginate "repos/$REPO/issues/$ISSUE/comments?per_page=100" \
+            --jq '.[] | select(.author_association == "OWNER")' | jq -s . > .orquestador/comentarios.json
+          gh api --paginate "repos/$REPO/issues?state=all&per_page=100" \
+            --jq '.[] | select(.author_association == "OWNER")' | jq -s . > .orquestador/issues.json
+          jq -e '.state == "open" and ([.labels[].name] | contains(["tipo:idea", "stage:intake"]))' \
+            .orquestador/issue.json > /dev/null ||
+            { echo "::error::El issue debe estar abierto y tener tipo:idea y stage:intake."; exit 1; }
+      - name: Revisar si los datos se pueden enviar
+        id: datos
+        env:
+          DATOS_OK: ${{ inputs.datos_ok }}
+        run: |
+          pregunta=$(uv run scripts/orquestador_intake.py datos .orquestador "$DATOS_OK")
+          fin="FIN_$(openssl rand -hex 16)"
+          { echo "pregunta<<$fin"; echo "$pregunta"; echo "$fin"; } >> "$GITHUB_OUTPUT"
+      - name: Preparar el pedido y los roles
+        if: steps.datos.outputs.pregunta == ''
+        env:
+          MODELO: ${{ inputs.modelo }}
+        run: |
+          uv run scripts/gen_agents.py
+          uv run scripts/orquestador_intake.py preparar .orquestador "$MODELO"
+      - name: Correr el Analista
+        id: analista
+        if: steps.datos.outputs.pregunta == ''
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_KEY_ANALISTA }}
+        run: |
+          set +e
+          timeout 600 .github/orquestador/node_modules/@opencode/cli-linux-x64/bin/opencode run \
+            --standalone --archived --format json --title "Intake" \
+            --agent analista-negocio --model "$(cat .orquestador/modelo.txt)" \
+            "$(cat .orquestador/pedido.txt)" < /dev/null |
+            tee .orquestador/eventos.jsonl |
+            env -u OPENROUTER_API_KEY uv run scripts/orquestador_intake.py seguir
+          estado=${PIPESTATUS[0]}
+          set -e
+          if [ "$estado" -ne 0 ]; then
+            motivo=$(uv run scripts/orquestador_intake.py motivo .orquestador)
+            echo "motivo=$motivo" >> "$GITHUB_OUTPUT"
+            echo "::error::$motivo"
+          fi
+          exit "$estado"
+      - name: Validar y limpiar el resultado
+        id: resultado
+        if: steps.datos.outputs.pregunta == ''
+        run: |
+          uv run scripts/orquestador_intake.py resultado .orquestador
+          fin="FIN_$(openssl rand -hex 16)"
+          { echo "comentario<<$fin"; cat .orquestador/comentario.md; echo "$fin"; } >> "$GITHUB_OUTPUT"
+
+  publicar:
+    name: Publicar en el issue
+    needs: analizar
+    if: always() && needs.analizar.result != 'skipped' && needs.analizar.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Comentar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+          RESULTADO: ${{ needs.analizar.result }}
+          COMENTARIO: ${{ needs.analizar.outputs.comentario }}
+          PREGUNTA: ${{ needs.analizar.outputs.pregunta }}
+          MOTIVO: ${{ needs.analizar.outputs.motivo }}
+          CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || exit 1
+          if [ -n "$PREGUNTA" ]; then
+            COMENTARIO="$PREGUNTA"
+          elif [ "$RESULTADO" != "success" ] || [ -z "$COMENTARIO" ]; then
+            COMENTARIO="El intake automático falló. Motivo: ${MOTIVO:-ver la corrida}"
+          fi
+          printf '%s\n\n[Ver la corrida](%s)\n' "$COMENTARIO" "$CORRIDA" > cuerpo.md
+          gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@cuerpo.md --jq .html_url

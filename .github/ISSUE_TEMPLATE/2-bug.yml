@@ -1,0 +1,49 @@
+name: Bug
+description: Algo no funciona como debería. Entra a la etapa 7 (Operación); el SRE hace triage.
+title: "[Bug] "
+labels: ["tipo:bug", "stage:operacion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Primero se reproduce con un test que falla y después se corrige.
+        **No pegues datos personales, tokens ni contraseñas en el reporte.**
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Lo que ves, con el mensaje de error exacto si hay.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas que pasara
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Ir a ...
+        2. Hacer clic en ...
+        3. Ver el error ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión o entorno
+      placeholder: "v1.2.0 en producción / test"
+  - type: dropdown
+    id: impacto
+    attributes:
+      label: Impacto
+      options:
+        - "Servicio caído o datos en riesgo"
+        - "Función importante no disponible, sin alternativa"
+        - "Función afectada, con alternativa"
+        - "Menor o cosmético"
+    validations:
+      required: true

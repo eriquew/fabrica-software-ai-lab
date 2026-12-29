@@ -1,0 +1,138 @@
+# Orquestador, etapa 5. Un modelo de otra familia revisa un PR con la CI en verde.
+#
+#   /revisar en el PR .............. pregunta con qué modelo, sin gastar
+#   /revisar con kimi en el PR ..... revisa y comenta el resultado
+#
+# Dos jobs separados: el que corre el modelo no puede escribir en GitHub, y el que comenta
+# no corre el modelo. El tope de gasto y los modelos están en .agents/models.yaml.
+#
+# Pausar todo:  gh variable set ORQ_PAUSA --body true
+name: Orquestador - Revisión
+
+on:
+  # Riesgo conocido de este disparador: correr código de un PR ajeno con secretos. Aquí
+  # solo lo activa el dueño del repo, los scripts son los de main y el PR solo se lee.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Número del PR
+        required: true
+        type: string
+      modelo:
+        description: Modelo (openrouter/autor/modelo). Vacío, te pregunta en el PR.
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  # Cada comentario va en su propio grupo, para poder comparar revisores a la vez.
+  group: revision-${{ github.event.comment.id || format('{0}-{1}', inputs.pr, inputs.modelo) }}
+
+env:
+  REPO: ${{ github.repository }}
+  NUMERO: ${{ github.event.issue.number || inputs.pr }}
+
+jobs:
+  revisar:
+    name: Revisar (solo lectura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Solo si el responsable comenta el comando en un PR, o corridas manuales desde main.
+    if: >-
+      vars.ORQ_PAUSA != 'true' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'issue_comment' &&
+          github.event.issue.pull_request &&
+          github.event.sender.login == github.repository_owner &&
+          (github.event.comment.body == '/revisar' || startsWith(github.event.comment.body, '/revisar ')))
+      )
+    permissions:
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      resumen: ${{ steps.rol.outputs.resumen }}
+      pregunta: ${{ steps.previo.outputs.pregunta }}
+      motivo: ${{ steps.previo.outputs.motivo || steps.rol.outputs.motivo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      - name: Instalar OpenCode (versión y hash fijados)
+        run: npm ci --ignore-scripts --prefix .github/orquestador
+      - name: Revisar la CI y descargar el PR
+        id: previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMENTARIO: ${{ github.event.comment.body }}
+          MODELO: ${{ inputs.modelo }}
+        run: |
+          fin="FIN_$(openssl rand -hex 16)"
+          if salida=$(uv run scripts/orquestador_revision.py contexto .orquestador &&
+            { [ -f .orquestador/pregunta.md ] ||
+              uv run scripts/orquestador_revision.py preparar .orquestador; }); then
+            echo "$salida"
+            [ ! -f .orquestador/pregunta.md ] ||
+              { echo "pregunta<<$fin"; cat .orquestador/pregunta.md; echo; echo "$fin"; } >> "$GITHUB_OUTPUT"
+          else
+            echo "$salida"
+            { echo "motivo<<$fin"; tail -n 1 <<< "${salida#*FALLA: }"; echo "$fin"; } >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - name: Revisar y validar
+        id: rol
+        if: steps.previo.outputs.pregunta == ''
+        env:
+          CLAVE_OPENROUTER: ${{ secrets.OPENROUTER_KEY_ANALISTA }}
+          GUION: scripts/orquestador_revision.py
+        run: |
+          ./scripts/orquestador_construir.sh
+          fin="FIN_$(openssl rand -hex 16)"
+          { echo "resumen<<$fin"; cat .orquestador/resumen.md; echo "$fin"; } >> "$GITHUB_OUTPUT"
+      - name: Gasto de la corrida
+        if: always()
+        run: echo "Gasto medido - $(cat .orquestador/gasto.txt 2>/dev/null || echo 0) USD" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  comentar:
+    name: Comentar en el PR
+    needs: revisar
+    if: always() && needs.revisar.result != 'skipped' && needs.revisar.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      - name: Publicar la revisión, la pregunta o el motivo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUMEN: ${{ needs.revisar.outputs.resumen }}
+          PREGUNTA: ${{ needs.revisar.outputs.pregunta }}
+          MOTIVO: ${{ needs.revisar.outputs.motivo }}
+          CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$NUMERO" =~ ^[0-9]+$ ]] || exit 1
+          if [ -n "$RESUMEN" ]; then
+            mkdir -p .orquestador
+            printf '%s\n\n[Ver la corrida](%s)\n' "$RESUMEN" "$CORRIDA" > .orquestador/resumen.md
+            uv run scripts/orquestador_revision.py publicar .orquestador
+            exit 0
+          fi
+          texto=${PREGUNTA:-"La revisión no se terminó. Motivo:"$'\n\n~~~text\n'"${MOTIVO:-ver la corrida}"$'\n~~~'}
+          printf '%s\n\n[Ver la corrida](%s)\n' "$texto" "$CORRIDA" > cuerpo.md
+          gh api "repos/$REPO/issues/$NUMERO/comments" -F body=@cuerpo.md --jq .html_url

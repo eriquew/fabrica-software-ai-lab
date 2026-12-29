@@ -1,0 +1,43 @@
+name: Tarea
+description: Una tarea de construcción (sub-issue de una idea aprobada en G3). La crea normalmente el Arquitecto.
+title: "[Tarea] "
+labels: ["tipo:tarea", "stage:construccion"]
+body:
+  - type: input
+    id: padre
+    attributes:
+      label: Issue padre
+      placeholder: "#NNN"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - backend
+        - frontend
+        - platform
+    validations:
+      required: true
+  - type: textarea
+    id: alcance
+    attributes:
+      label: Qué hay que hacer
+      description: Un cambio pequeño (menos de 400 líneas) que se pueda revisar solo.
+    validations:
+      required: true
+  - type: input
+    id: requisitos
+    attributes:
+      label: Requisitos que cubre
+      placeholder: "RF-01, RF-02"
+    validations:
+      required: true
+  - type: textarea
+    id: verificacion
+    attributes:
+      label: Cómo se verifica
+      description: Comando o prueba que demuestra que está terminada.
+    validations:
+      required: true

@@ -1,0 +1,20 @@
+@startuml
+!include <C4/C4_Component>
+
+Person_Ext(obs, "Observador", "Monitoreo y balanceador de Azure Container Apps. Llama a la ruta de vida.")
+
+Boundary(api, "Contenedor: API FastAPI (Python, FastAPI)") {
+    Boundary(ctx, "Contexto operacion-servicio") {
+        Component(route, "Ruta de vida GET /health", "Python, FastAPI", "Adapter de entrada: sin autenticación, sin efectos")
+        Component(puerto, "Puerto de vida", "Python", "Interfaz de dominio: comprobarVida(), sin dependencias de BD ni externos")
+        Component(comprador, "Comprobador de proceso", "Python", "Evidencia de que el proceso responde; solo vida, sin mutar estado")
+    }
+}
+
+Rel(obs, route, "Llama a GET /health (sonda de vida)", "HTTP")
+Rel(route, obs, "200 { estado: «vivo» }", "HTTP")
+Rel(route, puerto, "Invoca comprobarVida()")
+Rel(puerto, comprador, "Ejecuta comprobación de vida")
+
+LAYOUT_TOP_DOWN()
+@enduml

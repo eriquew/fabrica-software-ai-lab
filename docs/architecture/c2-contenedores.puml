@@ -1,0 +1,14 @@
+@startuml
+!include <C4/C4_Container>
+
+System_Boundary(backend, "Backend") {
+    Container(api, "API FastAPI", "Python, FastAPI", "Proceso sin estado. Ruta GET /health sin autenticación, sin consultar dependencias, sin efectos secundarios.")
+}
+
+System_Ext(obs, "Observador", "Monitoreo y balanceador de Azure Container Apps. Fuera de alcance de #14.")
+
+Rel(obs, api, "GET /health (sonda de vida)", "HTTP/1.1")
+Rel(api, obs, "200 OK: { estado: «vivo» }", "HTTP/1.1")
+
+LAYOUT_TOP_DOWN()
+@enduml

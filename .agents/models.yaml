@@ -1,0 +1,60 @@
+# Niveles de modelo por rol. Los roles declaran un nivel, nunca un modelo concreto.
+# Cambiar de modelo = editar una línea aquí y correr: uv run scripts/gen_agents.py
+#
+# claude:   alias que entiende Claude Code (opus, sonnet, haiku, fable) o "inherit".
+# opencode: proveedor/modelo de OpenRouter. Vacío = OpenCode usa su modelo por defecto.
+#           En pruebas solo se usan modelos :free, elegidos por calidad: el proveedor puede
+#           guardar los datos y entrenar con ellos. Si hay duda, el orquestador pregunta.
+# respaldo: modelos que OpenRouter prueba en orden si el principal no tiene cupo.
+# pagados:  modelos de pago que el responsable aprobó, con su precio en USD por millón de tokens.
+#           Solo los usan Desarrollador, QA y Revisor: su flujo corta la corrida en el tope.
+# tope_usd: gasto máximo de una corrida, sumando sus 3 intentos.
+tope_usd: 2
+pagados:
+  "openrouter/anthropic/claude-sonnet-5.6": {entrada: 2.00, salida: 10.00, cache: 0.10}
+  "openrouter/meta/muse-ember-1.1": {entrada: 0.07, salida: 0.35, cache: 0.002}
+  "openrouter/moonshotai/kimi-k3.1-pro": {entrada: 0.30, salida: 8.00, cache: 0.15}
+  "openrouter/mistralai/mistral-5-flash": {entrada: 0.105, salida: 0.30, cache: 0.0125}
+
+# opciones: modelos que el Desarrollador ofrece antes de cada tarea. El responsable elige siempre.
+opciones:
+  sonnet:
+    modelo: "openrouter/anthropic/claude-sonnet-5.6"
+    nota: "T1 costó 0,14 USD; la mejor prueba de los tres"
+  muse:
+    modelo: "openrouter/meta/muse-ember-1.1"
+    nota: "T1 costó 0,006 USD; código correcto, prueba débil"
+  gratis:
+    modelo: "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    nota: "T1 en la carpeta equivocada y con prueba débil"
+
+# opciones_revision: modelos que ofrece /revisar. Ninguno de la familia del autor (Claude).
+# Notas: codereviewbench.com, 21-dic-2026, 250 errores reales en 30 PR.
+opciones_revision:
+  kimi:
+    modelo: "openrouter/moonshotai/kimi-k3.1-pro"
+    nota: "Halló el 51 % de los errores; acierta en el 75 % de sus avisos"
+  mistral:
+    modelo: "openrouter/mistralai/mistral-5-flash"
+    nota: "Halló el 43 %; acierta en el 71 %; unas 9 veces más barato que kimi"
+  gemma:
+    modelo: "openrouter/google/gemma-4-31b-it:free"
+    nota: "Sin medición publicada como revisor; el 25-dic no tuvo cupo"
+
+niveles:
+  alto:
+    claude: opus
+    opencode: "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    respaldo:
+      - "openrouter/recursive/flint-v1.1:free"
+  medio:
+    claude: sonnet
+    opencode: "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    respaldo:
+      - "openrouter/recursive/flint-v1.1:free"
+  economico:
+    claude: haiku
+    opencode: "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    respaldo:
+      - "openrouter/recursive/flint-v1.1:free"
+      - "openrouter/nvidia/nemotron-3.5-lightning:free"

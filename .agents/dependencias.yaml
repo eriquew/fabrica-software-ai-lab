@@ -1,0 +1,9 @@
+# Dependencias que los agentes pueden usar. Solo el responsable edita esta lista.
+# Las versiones exactas y sus hashes quedan en backend/uv.lock.
+backend:
+  - fastapi
+  - uvicorn
+  - pytest
+  - httpx2 # lo usa el cliente de pruebas de FastAPI
+  - import-linter # regla: el dominio no importa infraestructura (ADR 0003)
+  - pytest-bdd # corre los escenarios Gherkin como pruebas de aceptación (QA)

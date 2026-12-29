@@ -1,0 +1,46 @@
+name: Idea
+description: Una idea o necesidad nueva. Entra a la etapa 0 (Intake) y se decide en G1.
+title: "[Idea] "
+labels: ["tipo:idea", "stage:intake"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Escribe la idea como te salga. El Analista de negocio la completa y te deja preguntas.
+        **No pongas datos personales ni de clientes reales.**
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema
+      description: ¿Quién tiene el problema y qué dolor le causa? ¿Qué evidencia hay?
+    validations:
+      required: true
+  - type: textarea
+    id: valor
+    attributes:
+      label: Valor esperado
+      description: ¿Qué mejora si lo resolvemos y cómo lo mediríamos?
+  - type: dropdown
+    id: apetito
+    attributes:
+      label: Apetito (cuánto estamos dispuestos a invertir)
+      options:
+        - "S: 1 día"
+        - "M: 1 semana"
+        - "L: 2 semanas"
+        - "No sé todavía"
+  - type: dropdown
+    id: datos
+    attributes:
+      label: Datos involucrados
+      description: Con Ficticio o Público el intake corre solo. Con Interno o duda, te pregunta antes. Confidencial no se envía.
+      options:
+        - Ficticio
+        - Público
+        - Interno
+        - Confidencial
+        - No sé todavía
+  - type: textarea
+    id: notas
+    attributes:
+      label: Notas, enlaces o referencias

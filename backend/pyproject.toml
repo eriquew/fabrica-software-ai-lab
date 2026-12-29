@@ -1,0 +1,63 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Monolito modular del backend"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "httpx2",
+    "import-linter",
+    "pytest-bdd",
+]
+
+[tool.uv]
+package = false
+exclude-newer = "7 days"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_packages = ["modulos"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "El dominio no importa infraestructura, base de datos ni red"
+type = "forbidden"
+source_modules = ["modulos.operacion_servicio.dominio"]
+forbidden_modules = [
+    # Capas externas del módulo
+    "modulos.operacion_servicio.aplicacion",
+    "modulos.operacion_servicio.adaptadores",
+    "modulos.operacion_servicio.public",
+    # Frameworks
+    "fastapi",
+    "starlette",
+    "pydantic",
+    "uvicorn",
+    # Base de datos
+    "sqlite3",
+    "dbm",
+    "shelve",
+    # Red
+    "asyncio",
+    "ftplib",
+    "http",
+    "httpx",
+    "httpx2",
+    "imaplib",
+    "poplib",
+    "smtplib",
+    "socket",
+    "socketserver",
+    "ssl",
+    "urllib",
+    "xmlrpc",
+]

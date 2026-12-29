@@ -1,0 +1,28 @@
+# Comprobación manual de la GitHub App del orquestador. Correr después de crear o
+# rotar la clave: gh workflow run verificar-app.yml
+name: Verificar App del orquestador
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-app
+
+jobs:
+  verify:
+    name: Clave, permisos e instalación
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verificar
+        env:
+          ORQ_CLIENT_ID: ${{ vars.ORQ_CLIENT_ID }}
+          ORQ_PRIVATE_KEY: ${{ secrets.ORQ_PRIVATE_KEY }}
+          REPO: ${{ github.repository }}
+        run: ./scripts/verificar_app.sh

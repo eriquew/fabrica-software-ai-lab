@@ -1,0 +1,26 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+
+rectangle "Servicio (por definir)" as servicio {
+  rectangle "Ruta de vida" as ruta #lightblue
+}
+
+cloud "Observador" as obs #grey
+
+obs --> ruta : Consulta vida (sonda)
+ruta --> obs : Responde vivo (opaco, sin efectos, sin dependencias)
+
+note right of obs
+  Observador externo. Configura intervalo de sonda y
+  umbral de fallos; reinicia contenedor si falla de forma
+  sostenida. Fuera de alcance de #14.
+end note
+
+note bottom of ruta
+  Responde solo si el proceso está vivo.
+  No consulta dependencias, no expone versión ni
+  estado interno, no tiene efectos secundarios.
+end note
+
+@enduml

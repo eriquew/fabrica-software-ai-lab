@@ -1,0 +1,8 @@
+{
+  "name": "orquestador",
+  "description": "OpenCode fijado por versión y hash (package-lock.json) para el orquestador.",
+  "private": true,
+  "dependencies": {
+    "@opencode/cli": "2.6.4"
+  }
+}

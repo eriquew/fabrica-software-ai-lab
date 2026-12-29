@@ -1,0 +1,60 @@
+# Etiquetas de la fábrica. Fuente única: editar aquí y correr
+#   uv run scripts/sync_labels.py
+# El script crea o actualiza; nunca borra etiquetas que no estén aquí.
+
+# Tipo de trabajo
+- {name: "tipo:idea", color: "0E8A16", description: "Idea o necesidad nueva (etapa 0)"}
+- {name: "tipo:bug", color: "D73A4A", description: "Algo no funciona como debería"}
+- {name: "tipo:tarea", color: "1D76DB", description: "Tarea de construcción, sub-issue de una idea"}
+- {name: "tipo:incidente", color: "B60205", description: "Incidente en producción (SEV1 o SEV2)"}
+
+# Etapa del ciclo (una a la vez; el orquestador la mueve)
+- {name: "stage:intake", color: "C5DEF5", description: "0 Intake: Analista de negocio"}
+- {name: "stage:dominio", color: "C5DEF5", description: "1 Dominio: Modelador de dominio"}
+- {name: "stage:spec", color: "C5DEF5", description: "2 Especificación: Especificador"}
+- {name: "stage:arquitectura", color: "C5DEF5", description: "3 Arquitectura: Arquitecto, Seguridad y UX"}
+- {name: "stage:construccion", color: "C5DEF5", description: "4 Construcción: Desarrollador y QA"}
+- {name: "stage:verificacion", color: "C5DEF5", description: "5 Verificación: Revisor y Seguridad"}
+- {name: "stage:release", color: "C5DEF5", description: "6 Release: Ingeniero de plataforma"}
+- {name: "stage:operacion", color: "C5DEF5", description: "7 Operación: SRE de soporte"}
+
+# Gates: solo el responsable los pone. Disparan la siguiente etapa.
+- {name: "gate:g1-ok", color: "5319E7", description: "G1 Idea aprobada (responsable)"}
+- {name: "gate:g2-ok", color: "5319E7", description: "G2 Dominio y spec aprobados (responsable)"}
+- {name: "gate:g3-ok", color: "5319E7", description: "G3 Diseño aprobado (responsable)"}
+- {name: "gate:g5-ok", color: "5319E7", description: "G5 Merge aprobado (responsable)"}
+- {name: "gate:g6-ok", color: "5319E7", description: "G6 Paso a producción aprobado (responsable)"}
+- {name: "gate:rechazado", color: "000000", description: "El responsable rechazó o pidió rehacer"}
+
+# Área (decide el perfil del Desarrollador)
+- {name: "area:backend", color: "FBCA04", description: "Perfil backend"}
+- {name: "area:frontend", color: "FBCA04", description: "Perfil frontend (incluye UX)"}
+- {name: "area:platform", color: "FBCA04", description: "Pipelines, IaC o scripts"}
+- {name: "area:docs", color: "FBCA04", description: "Solo documentación"}
+
+# Riesgo (decide quién revisa, ver AGENTS.md)
+- {name: "riesgo:bajo", color: "C2E0C6", description: "Revisor de código; ASVS L1"}
+- {name: "riesgo:medio", color: "FEF2C0", description: "Revisor + Seguridad; ASVS L2"}
+- {name: "riesgo:alto", color: "F9D0C4", description: "Revisor + Seguridad + Arquitecto; ASVS L2"}
+
+# Apetito (Shape Up)
+- {name: "apetito:S", color: "BFD4F2", description: "Hasta 1 día"}
+- {name: "apetito:M", color: "BFD4F2", description: "Hasta 1 semana"}
+- {name: "apetito:L", color: "BFD4F2", description: "Hasta 2 semanas"}
+
+# Prioridad (la fija el responsable)
+- {name: "prioridad:alta", color: "E99695", description: "Hacer primero"}
+- {name: "prioridad:media", color: "F9D0C4", description: "Siguiente"}
+- {name: "prioridad:baja", color: "FEF2C0", description: "Cuando haya capacidad"}
+
+# Datos
+- {name: "datos:confidencial", color: "B60205", description: "Nunca a modelos gratuitos; revisar privacidad"}
+
+# Severidad (soporte)
+- {name: "sev:1", color: "B60205", description: "Servicio caído o datos en riesgo"}
+- {name: "sev:2", color: "D93F0B", description: "Función importante sin alternativa"}
+- {name: "sev:3", color: "FBCA04", description: "Función afectada con alternativa"}
+- {name: "sev:4", color: "C2E0C6", description: "Menor o cosmético"}
+
+# Causa raíz
+- {name: "rca:contexto-ia", color: "D4C5F9", description: "Causa raíz: falla de contexto de IA"}

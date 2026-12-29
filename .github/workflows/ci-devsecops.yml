@@ -1,0 +1,122 @@
+name: CI DevSecOps
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Un push nuevo al mismo PR cancela la corrida anterior. En main corren todas.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# GitHub cobra cada job como un minuto completo o más: por eso son dos y no uno por
+# herramienta. Cada paso corre aunque falle el anterior, para ver todos los errores juntos.
+# El código de los agentes solo se ejecuta en "Calidad", que no usa el token.
+jobs:
+  seguridad:
+    name: Seguridad (secretos, SAST, dependencias, IaC y workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks (secretos)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Motor fijado por digest. Las reglas (p/default y p/owasp-top-ten) se descargan
+      # del registro de Semgrep en cada corrida: mejoran solas, pero no son deterministas.
+      # --metrics=off: no enviar datos del repo a Semgrep.
+      - name: Semgrep CE (SAST)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/src:ro" --workdir /src \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+            semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            semgrep scan --config p/default --config p/owasp-top-ten --metrics=off --error .
+      # Version fijada por digest: nunca usar :latest (ver incidente Trivy, marzo 2026).
+      - name: Trivy (dependencias e IaC)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb fs /workspace \
+            --severity HIGH,CRITICAL \
+            --exit-code 1
+      - name: actionlint (sintaxis y errores comunes)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/repo" --workdir /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - name: Instalar uv
+        if: ${{ !cancelled() }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: zizmor (seguridad de GitHub Actions)
+        if: ${{ !cancelled() }}
+        run: uvx zizmor@1.33.1 --offline --min-severity low .github/workflows
+
+  calidad:
+    name: Calidad (gobernanza, estilo y pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # La guardia y los roles se toman de la rama base, no del PR: así una rama de
+      # agente no puede ampliar sus propios permisos editando el script o su rol.
+      - name: Guardia de rutas (ramas agent/*)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          RAMA: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          case "$RAMA" in
+            agent/*) ;;
+            *) echo "Rama '$RAMA' no es de agente: la guardia no aplica."; exit 0 ;;
+          esac
+          git worktree add --detach "$RUNNER_TEMP/base" "origin/$BASE"
+          uv run "$RUNNER_TEMP/base/scripts/guardia_rutas.py" "$RAMA" "origin/$BASE"
+      - name: Validar los roles de .agents/
+        if: ${{ !cancelled() }}
+        run: uv run scripts/gen_agents.py --validar
+      - name: Ruff (estilo y errores comunes)
+        if: ${{ !cancelled() }}
+        run: |
+          if find . -name "*.py" -not -path "./.git/*" | grep -q .; then
+            uvx ruff@0.17.8 check .
+            uvx ruff@0.17.8 format --check .
+          else
+            echo "Sin archivos .py aún; check omitido correctamente."
+          fi
+      - name: Pruebas de los scripts de la fábrica
+        if: ${{ !cancelled() }}
+        run: uv run --no-project --with pytest==8.4.2 --with pyyaml --with gherkin-official==43.1.1 --with openapi-spec-validator==0.9.0 pytest -q scripts/tests
+      - name: Correr las pruebas (si existe el proyecto)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f backend/pyproject.toml ]; then
+            uv sync --locked --no-build --directory backend
+            uv run --no-sync --directory backend pytest
+          else
+            echo "Sin proyecto en backend/ aún; omitido correctamente."
+          fi
+      - name: Correr los escenarios de aceptación (si existen)
+        if: ${{ !cancelled() }}
+        run: |
+          if find tests/acceptance -name 'test_*.py' | grep -q .; then
+            uv run --no-sync --project backend pytest --disable-warnings tests/acceptance
+          else
+            echo "Sin pruebas de aceptación aún; omitido correctamente."
+          fi

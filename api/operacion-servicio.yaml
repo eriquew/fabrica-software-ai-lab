@@ -1,0 +1,29 @@
+openapi: 3.1.0
+info:
+  title: API de Operación de Servicio
+  version: 0.1.0
+  description: "Contrato de la ruta de vida del servicio (issue #14, contexto operacion-servicio)."
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      operationId: consultarVida
+      summary: Comprueba si el proceso está vivo
+      description: "Ruta de vida (liveness). Responde con éxito solo si el proceso del servicio está en ejecución. Sin autenticación. No consulta bases de datos, caché ni servicios externos. Sin efectos secundarios. Respuesta opaca: nunca expone versión, nombres de dependencias ni estado interno. Cuando el proceso no está en ejecución no hay respuesta exitosa (silencio; RF-04)."
+      responses:
+        "200":
+          description: El proceso está vivo
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - estado
+                properties:
+                  estado:
+                    type: string
+                    enum:
+                      - vivo
+                    example: vivo
+                additionalProperties: false

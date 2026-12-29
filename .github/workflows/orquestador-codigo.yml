@@ -1,0 +1,198 @@
+# Orquestador, etapa 4. El Desarrollador o QA, según de quién sea la tarea en el plan, la
+# construye en un PR desde agent/<rol>/<issue>-<tarea>. El issue debe tener gate:g3-ok.
+#
+#   /construir T1 en el issue ................ pregunta con qué modelo, sin gastar
+#   /construir T1 con sonnet [decisiones] .... construye la tarea y abre el PR
+#   /corregir codigo <cambios> en el PR ...... corrige (máximo 3 veces)
+#
+# Dos jobs separados: el que corre el modelo no tiene credenciales de escritura, y el
+# que publica no corre el modelo ni su código, y vuelve a validar los archivos.
+# El tope de gasto y los modelos de pago están en .agents/models.yaml.
+#
+# Pausar todo:  gh variable set ORQ_PAUSA --body true
+name: Orquestador - Código
+
+on:
+  # Riesgo conocido de este disparador: correr código de un PR ajeno con secretos. Aquí
+  # solo lo activa el dueño del repo, los scripts son los de main y el código de la rama
+  # solo corre en un contenedor sin red y sin claves.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Número del issue (debe tener gate:g3-ok)
+        required: true
+        type: string
+      tarea:
+        description: Tarea del plan, por ejemplo T1
+        required: true
+        type: string
+      modelo:
+        description: Modelo (openrouter/autor/modelo). Vacío, te pregunta en el issue.
+        required: false
+        type: string
+      decisiones:
+        description: Decisiones tuyas que el rol debe respetar
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  # Una corrida por issue o PR. Cada modelo de una comparación va en su propio grupo.
+  group: codigo-${{ github.event.issue.number || inputs.issue }}-${{ (startsWith(github.event.comment.body, '/construir ') || startsWith(github.event.comment.body, '/corregir codigo')) && 'comando' || github.event.comment.id || inputs.modelo || 'comando' }}
+
+jobs:
+  escribir:
+    name: Construir y probar (sin credenciales de escritura)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Solo si el responsable comenta un comando, o corridas manuales desde main.
+    if: >-
+      vars.ORQ_PAUSA != 'true' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'issue_comment' &&
+          github.event.issue.state == 'open' &&
+          github.event.sender.login == github.repository_owner &&
+          ((!github.event.issue.pull_request && startsWith(github.event.comment.body, '/construir ')) ||
+            (github.event.issue.pull_request && startsWith(github.event.comment.body, '/corregir codigo'))))
+      )
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      contexto: ${{ steps.previo.outputs.contexto }}
+      archivos: ${{ steps.rol.outputs.archivos }}
+      resumen: ${{ steps.rol.outputs.resumen }}
+      pregunta: ${{ steps.previo.outputs.pregunta }}
+      motivo: ${{ steps.previo.outputs.motivo || steps.rol.outputs.motivo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # para leer la rama del PR
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      - name: Instalar OpenCode (versión y hash fijados)
+        run: npm ci --ignore-scripts --prefix .github/orquestador
+      - name: Revisar el gate y leer la tarea
+        id: previo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMERO: ${{ github.event.issue.number || inputs.issue }}
+          COMENTARIO: ${{ github.event.comment.body }}
+          TAREA: ${{ inputs.tarea }}
+          MODELO: ${{ inputs.modelo }}
+          DECISIONES: ${{ inputs.decisiones }}
+          SHA_MAIN: ${{ github.sha }}
+        run: |
+          fin="FIN_$(openssl rand -hex 16)"
+          if salida=$(uv run scripts/orquestador_codigo.py contexto .orquestador &&
+            { [ -f .orquestador/pregunta.md ] ||
+              uv run scripts/orquestador_codigo.py preparar .orquestador; }); then
+            echo "$salida"
+            if [ -f .orquestador/pregunta.md ]; then
+              { echo "pregunta<<$fin"; cat .orquestador/pregunta.md; echo; echo "$fin"; } >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            { echo "contexto<<$fin"; cat .orquestador/contexto.json; echo; echo "$fin"; } >> "$GITHUB_OUTPUT"
+          else
+            echo "$salida"
+            { echo "motivo<<$fin"; tail -n 1 <<< "${salida#*FALLA: }"; echo "$fin"; } >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - name: Construir, probar y validar
+        id: rol
+        if: steps.previo.outputs.pregunta == ''
+        env:
+          CLAVE_OPENROUTER: ${{ secrets.OPENROUTER_KEY_ANALISTA }}
+        run: |
+          ./scripts/orquestador_construir.sh
+          fin="FIN_$(openssl rand -hex 16)"
+          {
+            echo "archivos<<$fin"; cat .orquestador/archivos.b64; echo; echo "$fin"
+            echo "resumen<<$fin"; cat .orquestador/resumen.md; echo "$fin"
+          } >> "$GITHUB_OUTPUT"
+      - name: Gasto de la corrida
+        if: always()
+        run: echo "Gasto medido - $(cat .orquestador/gasto.txt 2>/dev/null || echo 0) USD" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publicar:
+    name: Publicar en el PR y avisar
+    needs: escribir
+    if: always() && needs.escribir.result != 'skipped' && needs.escribir.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write # para comentar en el PR
+    env:
+      REPO: ${{ github.repository }}
+      DESTINO: ${{ github.event.issue.number || inputs.issue }} # donde se avisa: issue o PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # la CI de main corre código de agentes y comparte esa caché
+      # El token de la App hace que el PR dispare la CI. Dura una hora y se revoca al terminar.
+      - name: Token de la GitHub App
+        id: app
+        if: needs.escribir.result == 'success' && needs.escribir.outputs.pregunta == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ORQ_CLIENT_ID }}
+          private-key: ${{ secrets.ORQ_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Validar otra vez y publicar
+        id: pr
+        if: needs.escribir.result == 'success' && needs.escribir.outputs.pregunta == ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          CONTEXTO: ${{ needs.escribir.outputs.contexto }}
+          ARCHIVOS: ${{ needs.escribir.outputs.archivos }}
+          RESUMEN: ${{ needs.escribir.outputs.resumen }}
+        run: |
+          mkdir .orquestador
+          printf '%s' "$CONTEXTO" > .orquestador/contexto.json
+          printf '%s' "$ARCHIVOS" > .orquestador/archivos.b64
+          printf '%s\n' "$RESUMEN" > .orquestador/resumen.md
+          uv run scripts/orquestador_codigo.py publicar .orquestador
+          [ ! -f .orquestador/pr.txt ] || echo "url=$(cat .orquestador/pr.txt)" >> "$GITHUB_OUTPUT"
+      - name: Avisar en el issue o en el PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.url }}
+          PUBLICADO: ${{ steps.pr.outcome }}
+          RESUMEN: ${{ needs.escribir.outputs.resumen }}
+          PREGUNTA: ${{ needs.escribir.outputs.pregunta }}
+          ROL: ${{ fromJSON(needs.escribir.outputs.contexto || '{}').rol }}
+          MOTIVO: ${{ needs.escribir.outputs.motivo }}
+          CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$DESTINO" =~ ^[0-9]+$ ]] || exit 1
+          if [ -n "$PR" ]; then
+            texto="**Código listo:** ${ROL:-el rol} abrió $PR. Revísalo y, si hace falta, comenta ahí \`/corregir codigo <cambios>\`."
+          elif [ "$PUBLICADO" = success ]; then
+            texto="**Listo**, en un commit nuevo de esta rama."$'\n\n'"$RESUMEN"
+          elif [ -n "$PREGUNTA" ]; then
+            texto="$PREGUNTA"
+          else
+            texto="La tarea no se terminó. Motivo:"$'\n\n~~~text\n'"${MOTIVO:-ver la corrida}"$'\n~~~'
+          fi
+          printf '%s\n\n[Ver la corrida](%s)\n' "$texto" "$CORRIDA" > cuerpo.md
+          gh api "repos/$REPO/issues/$DESTINO/comments" -F body=@cuerpo.md --jq .html_url
+          if [ -n "$PR" ]; then
+            gh api "repos/$REPO/issues/$DESTINO/labels" -f "labels[]=stage:construccion" --jq length
+            gh api -X DELETE "repos/$REPO/issues/$DESTINO/labels/stage:arquitectura" > /dev/null 2>&1 || true
+          fi

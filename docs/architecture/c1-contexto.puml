@@ -1,0 +1,12 @@
+@startuml
+!include <C4/C4_Context>
+
+Person_Ext(obs, "Observador", "Monitoreo y balanceador de Azure Container Apps. Fuera de alcance de #14.")
+
+System(backend, "Backend", "Monolito modular. Expone la ruta de vida GET /health sin autenticación, sin dependencias y sin efectos secundarios.")
+
+Rel(obs, backend, "Consulta vida (sonda) a GET /health", "HTTP")
+Rel(backend, obs, "Responde vivo, opaco y sin efectos", "HTTP")
+
+LAYOUT_TOP_DOWN()
+@enduml
