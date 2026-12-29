@@ -138,6 +138,16 @@ def revisiones_previas(comentarios: list[dict]) -> list[tuple[str, str]]:
     return previas
 
 
+def leer_historia(repo: str, numero: int) -> str:
+    """El issue de una historia de riesgo BAJO, solo si lo escribió el dueño del repo."""
+    issue = gh(f"{repo}/issues/{numero}", None, "GET")
+    if issue["user"]["login"] != os.environ["REPO"].split("/")[0]:
+        raise ValueError(f"el issue #{numero} no lo escribió el dueño del repo.")
+    if "datos:confidencial" in {e["name"] for e in issue["labels"]}:
+        raise ValueError(f"el issue #{numero} es confidencial: no lo envío.")
+    return f"Issue #{numero}: {issue['title']}\n\n{issue['body'] or ''}"
+
+
 def contexto(carpeta: Path) -> None:
     carpeta.mkdir(exist_ok=True)
     repo = f"repos/{os.environ['REPO']}"
@@ -169,6 +179,9 @@ def contexto(carpeta: Path) -> None:
         original = gh(f"{repo}/issues/{issue}", None, "GET")
         if pregunta := pregunta_sobre_datos(original, confirmado=True):
             raise ValueError(pregunta)
+    # Camino corto (ADR 0004): los criterios aprobados viven en el issue de la rama.
+    corta = re.fullmatch(r"feat/US-(\d+)", datos["head"]["ref"])
+    historia = leer_historia(repo, int(corta[1])) if corta else ""
 
     comentarios = paginar(f"{repo}/issues/{pr}/comments")
     previas = [p for p in revisiones_previas(comentarios) if p[0] != commit]
@@ -206,6 +219,7 @@ def contexto(carpeta: Path) -> None:
         "commit": commit,
         "base": datos["base"]["sha"],
         "issue": issue,
+        "historia": historia,
         "ronda": ronda,
         "anterior": previas[-1][1] if previas else "",
         "familias": sorted(familias),
@@ -268,6 +282,18 @@ def armar_pedido(ctx: dict, diff: str) -> str:
         lectura = "docs/frameworks.md y los documentos que mencione el PR"
         titulo = f"{ENCABEZADO} — PR #{ctx['pr']}"
     titulo += f" (ronda {ctx['ronda']}/{MAX_RONDAS})"
+    historia = ""
+    if ctx.get("historia"):
+        historia = f"""
+
+<datos tipo="historia">
+{como_dato(ctx["historia"], 8_000)}
+</datos>
+
+Es una historia del camino corto (ADR 0004): sus criterios de aceptación y su plan \
+reemplazan a la spec. Comprueba que cada criterio se cumpla y tenga una prueba o una \
+verificación manual anotada en el PR, que no haya nada fuera de alcance y que el cambio \
+siga siendo de riesgo BAJO."""
     anterior = ""
     if ctx["anterior"]:
         anterior = f"""
@@ -290,7 +316,7 @@ Título: {como_dato(ctx["titulo"], 300)}
 
 <datos tipo="diff">
 {como_dato(diff, MAX_DIFF)}
-</datos>{anterior}
+</datos>{historia}{anterior}
 
 En tu carpeta está el repo completo con los cambios del PR ya aplicados. AGENTS.md ya está \
 en tu contexto. Antes de opinar lee docs/constitution.md, {lectura}, y los archivos \

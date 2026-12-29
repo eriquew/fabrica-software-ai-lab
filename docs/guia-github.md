@@ -368,6 +368,8 @@ sequenceDiagram
 | Pedir los cambios que aceptes | comenta `/corregir codigo <hallazgos>` y, con la CI en verde, `/revisar` otra vez |
 | Comparar revisores | un comentario por modelo sobre el mismo commit; cuentan como una sola ronda |
 
+En una rama `feat/US-N` (camino corto), el revisor recibe también los criterios y el plan del issue N, y los usa como spec.
+
 **Veredictos:** `SIN BLOQUEOS`, `REQUEST_CHANGES` (hay al menos un bloqueante) y `NEEDS_HUMAN` (debes decidir tú). Máximo 3 rondas por PR.
 
 **Qué se comprueba solo:** todos los jobs de la CI están en verde, el PR no tiene la etiqueta `datos:confidencial`, el revisor no es de la familia que firmó los commits, el veredicto coincide con los hallazgos y cada hallazgo apunta a un archivo y una línea que existen.
