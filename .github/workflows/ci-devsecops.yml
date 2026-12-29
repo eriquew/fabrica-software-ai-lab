@@ -120,3 +120,11 @@ jobs:
           else
             echo "Sin pruebas de aceptación aún; omitido correctamente."
           fi
+      - name: Correr las pruebas del frontend (si existen)
+        if: ${{ !cancelled() }}
+        run: |
+          if find frontend -name 'test_*.py' -not -path '*/node_modules/*' | grep -q .; then
+            uv run --no-sync --project backend pytest --disable-warnings frontend
+          else
+            echo "Sin pruebas de frontend aún; omitido correctamente."
+          fi

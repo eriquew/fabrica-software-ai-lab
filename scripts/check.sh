@@ -34,5 +34,10 @@ if find tests -name "test_*.py" | grep -q .; then
 else
   echo "Sin pruebas de aceptación aún; omitido correctamente."
 fi
+if find frontend -name "test_*.py" -not -path "*/node_modules/*" | grep -q .; then
+  uv run --locked --project backend pytest --disable-warnings frontend
+else
+  echo "Sin pruebas de frontend aún; omitido correctamente."
+fi
 
 echo "=== PUERTA DETERMINÍSTICA: PASS ==="
