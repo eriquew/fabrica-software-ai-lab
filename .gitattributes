@@ -1,0 +1,3 @@
+# Todos los archivos de texto usan LF, también en Windows.
+# Así Git en Windows y en WSL ven lo mismo y los scripts de bash funcionan.
+* text=auto eol=lf
