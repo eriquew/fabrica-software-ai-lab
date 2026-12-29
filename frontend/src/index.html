@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tablero de la fábrica</title>
+    <style>
+      :root {
+        --tinta: #1b1b1b;
+        --tinta-suave: #6b6b6b;
+        --borde: #d8d8d8;
+        --fondo: #f6f6f4;
+        --papel: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 2rem;
+        font-family: system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.45;
+        color: var(--tinta);
+        background: var(--fondo);
+      }
+
+      h1 {
+        margin: 0 0 1.5rem;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+
+      .tablero {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+
+      .columna {
+        min-width: 0;
+      }
+
+      .columna h2 {
+        margin: 0 0 0.75rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid var(--borde);
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .tarjeta {
+        margin-bottom: 0.5rem;
+        padding: 0.75rem;
+        border: 1px solid var(--borde);
+        border-radius: 6px;
+        background: var(--papel);
+      }
+
+      .tarjeta .numero {
+        display: block;
+        margin-bottom: 0.25rem;
+        font-size: 0.75rem;
+        color: var(--tinta-suave);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .tarjeta .titulo {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 500;
+        overflow-wrap: break-word;
+      }
+
+      .vacio {
+        margin: 0;
+        padding: 0.75rem;
+        border: 1px dashed var(--borde);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        color: var(--tinta-suave);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Tablero de la fábrica</h1>
+    <main class="tablero">
+      <section class="columna">
+        <h2>Backlog</h2>
+        <article class="tarjeta" data-etiquetas="tipo:historia,riesgo:bajo" data-estado="open">
+          <span class="numero">#101</span>
+          <h3 class="titulo">Historia de ejemplo: ponerle nombre al laboratorio</h3>
+        </article>
+        <article class="tarjeta" data-etiquetas="tipo:historia,riesgo:bajo" data-estado="open">
+          <span class="numero">#102</span>
+          <h3 class="titulo">Historia de ejemplo: elegir los colores del tablero</h3>
+        </article>
+      </section>
+      <section class="columna">
+        <h2>Historia</h2>
+        <article class="tarjeta" data-etiquetas="tipo:historia,stage:spec,riesgo:bajo" data-estado="open">
+          <span class="numero">#103</span>
+          <h3 class="titulo">Historia de ejemplo: ver el detalle de una tarjeta</h3>
+        </article>
+        <article class="tarjeta" data-etiquetas="tipo:historia,stage:spec,riesgo:medio" data-estado="open">
+          <span class="numero">#104</span>
+          <h3 class="titulo">Historia de ejemplo: contar las historias de cada columna</h3>
+        </article>
+      </section>
+      <section class="columna">
+        <h2>En construcción</h2>
+        <article class="tarjeta" data-etiquetas="tipo:historia,stage:construccion,riesgo:bajo" data-estado="open">
+          <span class="numero">#105</span>
+          <h3 class="titulo">Historia de ejemplo: mostrar las etiquetas en la tarjeta</h3>
+        </article>
+      </section>
+      <section class="columna">
+        <h2>Revisión</h2>
+        <p class="vacio">No hay historias en este paso.</p>
+      </section>
+      <section class="columna">
+        <h2>Hecho</h2>
+        <article class="tarjeta" data-etiquetas="tipo:historia,stage:verificacion,riesgo:bajo" data-estado="closed">
+          <span class="numero">#106</span>
+          <h3 class="titulo">Historia de ejemplo: pintar las cinco columnas</h3>
+        </article>
+        <article class="tarjeta" data-etiquetas="tipo:historia,stage:construccion,riesgo:bajo" data-estado="closed">
+          <span class="numero">#107</span>
+          <h3 class="titulo">Historia de ejemplo: avisar cuando un paso está vacío</h3>
+        </article>
+        <article class="tarjeta" data-etiquetas="tipo:historia,riesgo:bajo" data-estado="closed">
+          <span class="numero">#108</span>
+          <h3 class="titulo">Historia de ejemplo: abrir la página sin servidor</h3>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>
